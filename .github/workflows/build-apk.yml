@@ -30,13 +30,6 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Ensure Gradle wrapper exists
-        working-directory: android
-        run: |
-          if [ ! -f ./gradlew ]; then
-            gradle wrapper --gradle-version 8.7
-          fi
-
       - name: Install Dart/Flutter dependencies
         run: flutter pub get
 
@@ -45,6 +38,18 @@ jobs:
 
       - name: Run unit tests
         run: flutter test
+
+      - name: Ensure local.properties and Gradle wrapper exist
+        working-directory: android
+        run: |
+          FLUTTER_SDK_PATH="$(dirname "$(dirname "$(which flutter)")")"
+          echo "flutter.sdk=${FLUTTER_SDK_PATH}" > local.properties
+          if [ -n "${ANDROID_HOME:-}" ]; then
+            echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          fi
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
 
       - name: Build release APK
         run: flutter build apk --release
