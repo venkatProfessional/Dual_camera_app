@@ -183,51 +183,6 @@ class DualCameraController(
         }
     }
 
-    private fun openConcurrentPair(
-        backId: String,
-        frontId: String,
-        caps: CameraCapabilities,
-        didDowngrade: Boolean,
-        onDone: (Throwable?) -> Unit
-    ) {
-        openSingleCamera(backId, isFront = false) { backErr ->
-            if (backErr != null) {
-                onDone(backErr)
-                return@openSingleCamera
-            }
-            openSingleCamera(frontId, isFront = true) { frontErr ->
-                if (frontErr != null) {
-                    if (!didDowngrade && (caps.backCaptureSize.width > 1280 || caps.frontCaptureSize.width > 1280)) {
-                        // Retry concurrent pair at 1280x720 to respect strict concurrent ISP bandwidth limits
-                        stopCamerasOnly()
-                        glRenderer?.backSurfaceTexture?.setDefaultBufferSize(1280, 720)
-                        glRenderer?.frontSurfaceTexture?.setDefaultBufferSize(1280, 720)
-                        glRenderer?.updateLayout {
-                            it.copy(
-                                backCaptureWidth = 1280,
-                                backCaptureHeight = 720,
-                                frontCaptureWidth = 1280,
-                                frontCaptureHeight = 720
-                            )
-                        }
-                        cameraHandler.post {
-                            openConcurrentPair(backId, frontId, caps, didDowngrade = true, onDone = onDone)
-                        }
-                        return@openSingleCamera
-                    }
-                    emitEvent(
-                        mapOf(
-                            "type" to "warning",
-                            "message" to "Front camera failed to start concurrently: ${frontErr.message}"
-                        )
-                    )
-                    glRenderer?.updateLayout { it.copy(hasFrontCamera = false) }
-                }
-                onDone(null)
-            }
-        }
-    }
-
     @SuppressLint("MissingPermission")
     private fun openCamerasSequentially(
         caps: CameraCapabilities,
