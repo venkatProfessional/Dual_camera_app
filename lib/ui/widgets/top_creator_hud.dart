@@ -383,7 +383,7 @@ class ResolutionSettingsSheet extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               value: mirrorFront,
-              activeColor: AppColors.cyan,
+              activeThumbColor: AppColors.cyan,
               onChanged: (_) => onToggleMirrorFront(),
             ),
           ],

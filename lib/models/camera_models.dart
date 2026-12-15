@@ -58,16 +58,20 @@ class PipWindowRect {
   }
 
   PipWindowRect movedBy(double dx, double dy) {
-    final nextX = (x + dx).clamp(edgeMargin, math.max(edgeMargin, 1.0 - width - edgeMargin));
-    final nextY = (y + dy).clamp(edgeMargin, math.max(edgeMargin, 1.0 - height - edgeMargin));
+    final maxX = math.max<double>(edgeMargin, 1.0 - width - edgeMargin);
+    final maxY = math.max<double>(edgeMargin, 1.0 - height - edgeMargin);
+    final nextX = (x + dx).clamp(edgeMargin, maxX).toDouble();
+    final nextY = (y + dy).clamp(edgeMargin, maxY).toDouble();
     return copyWith(x: nextX, y: nextY);
   }
 
   PipWindowRect resizedToWidth(double newWidth, double aspectRatio) {
-    final clampedW = newWidth.clamp(minWidth, maxWidth);
-    final clampedH = (clampedW * aspectRatio).clamp(0.14, 0.52);
-    final nextX = x.clamp(edgeMargin, math.max(edgeMargin, 1.0 - clampedW - edgeMargin));
-    final nextY = y.clamp(edgeMargin, math.max(edgeMargin, 1.0 - clampedH - edgeMargin));
+    final clampedW = newWidth.clamp(minWidth, maxWidth).toDouble();
+    final clampedH = (clampedW * aspectRatio).clamp(0.14, 0.52).toDouble();
+    final maxX = math.max<double>(edgeMargin, 1.0 - clampedW - edgeMargin);
+    final maxY = math.max<double>(edgeMargin, 1.0 - clampedH - edgeMargin);
+    final nextX = x.clamp(edgeMargin, maxX).toDouble();
+    final nextY = y.clamp(edgeMargin, maxY).toDouble();
     return PipWindowRect(
       x: nextX,
       y: nextY,
@@ -79,10 +83,12 @@ class PipWindowRect {
   PipWindowRect adaptedForOrientation({required bool isPortrait}) {
     // In portrait output (9:16), a 3:4 normalized PiP looks balanced;
     // in landscape output (16:9), adjust width/height proportionally.
-    final nextW = isPortrait ? width.clamp(minWidth, 0.48) : (width * 0.72).clamp(minWidth, 0.38);
-    final nextH = isPortrait ? (nextW * 0.88).clamp(0.16, 0.42) : (nextW * 1.15).clamp(0.20, 0.50);
-    final nextX = x.clamp(edgeMargin, math.max(edgeMargin, 1.0 - nextW - edgeMargin));
-    final nextY = y.clamp(edgeMargin, math.max(edgeMargin, 1.0 - nextH - edgeMargin));
+    final nextW = (isPortrait ? width.clamp(minWidth, 0.48) : (width * 0.72).clamp(minWidth, 0.38)).toDouble();
+    final nextH = (isPortrait ? (nextW * 0.88).clamp(0.16, 0.42) : (nextW * 1.15).clamp(0.20, 0.50)).toDouble();
+    final maxX = math.max<double>(edgeMargin, 1.0 - nextW - edgeMargin);
+    final maxY = math.max<double>(edgeMargin, 1.0 - nextH - edgeMargin);
+    final nextX = x.clamp(edgeMargin, maxX).toDouble();
+    final nextY = y.clamp(edgeMargin, maxY).toDouble();
     return PipWindowRect(
       x: nextX,
       y: nextY,
