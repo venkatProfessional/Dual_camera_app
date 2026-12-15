@@ -8,6 +8,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -64,3 +66,11 @@ jobs:
         with:
           name: dual-creator-camera-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Latest Android APK
+          files: build/app/outputs/flutter-apk/app-release.apk
+          make_latest: true

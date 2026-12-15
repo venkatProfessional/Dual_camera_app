@@ -30,11 +30,12 @@ class DualCameraState extends ChangeNotifier {
   DualLayoutMode layoutMode = DualLayoutMode.pip;
   bool swapped = false;
   bool mirrorFront = true;
+  bool showGrid = true;
   PipWindowRect pipRect = const PipWindowRect(
-    x: 0.63,
-    y: 0.08,
-    width: 0.32,
-    height: 0.28,
+    x: 0.60,
+    y: 0.14,
+    width: 0.33,
+    height: 0.34,
   );
 
   String selectedResolutionId = '1080p';
@@ -197,6 +198,13 @@ class DualCameraState extends ChangeNotifier {
     notifyListeners();
     await _syncLayoutToNative();
   }
+
+  void toggleGrid() {
+    showGrid = !showGrid;
+    notifyListeners();
+  }
+
+  Future<void> focusAt(double nx, double ny) => _channel.focusAt(nx, ny);
 
   void updatePipRectLive(PipWindowRect nextRect) {
     pipRect = nextRect;

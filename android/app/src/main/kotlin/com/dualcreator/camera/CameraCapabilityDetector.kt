@@ -66,10 +66,10 @@ data class CameraCapabilities(
 object CameraCapabilityDetector {
 
     private val standardResolutions = listOf(
-        ResolutionOption("720p", "HD 720p", 720, 1280, 8_000_000),
-        ResolutionOption("1080p", "FHD 1080p", 1080, 1920, 14_000_000),
-        ResolutionOption("1440p", "QHD 1440p", 1440, 2560, 24_000_000),
-        ResolutionOption("2160p", "4K UHD", 2160, 3840, 40_000_000)
+        ResolutionOption("720p", "HD 720p", 720, 1280, 10_000_000),
+        ResolutionOption("1080p", "FHD 1080p", 1080, 1920, 18_000_000),
+        ResolutionOption("1440p", "QHD 1440p", 1440, 2560, 28_000_000),
+        ResolutionOption("2160p", "4K UHD", 2160, 3840, 45_000_000)
     )
 
     fun detect(context: Context): CameraCapabilities {
@@ -171,24 +171,16 @@ object CameraCapabilityDetector {
             when (opt.id) {
                 "720p" -> true
                 "1080p" -> maxCameraShortSide >= 720
-                "1440p" -> isConcurrentSupported && maxCameraShortSide >= 1080
-                "2160p" -> isConcurrentSupported && maxCameraShortSide >= 1080
+                "1440p" -> maxCameraShortSide >= 1080
+                "2160p" -> maxCameraShortSide >= 1080
                 else -> false
             }
         }.ifEmpty { listOf(standardResolutions[0]) }
 
         val supportedFps = detectSupportedFps(backChars, frontChars, isConcurrentSupported)
 
-        val backCaptureSize = chooseBestCaptureSize(
-            backChars,
-            if (isConcurrentSupported) 1920 else 1280,
-            if (isConcurrentSupported) 1080 else 720
-        )
-        val frontCaptureSize = chooseBestCaptureSize(
-            frontChars,
-            if (isConcurrentSupported) 1280 else 1280,
-            if (isConcurrentSupported) 720 else 720
-        )
+        val backCaptureSize = chooseBestCaptureSize(backChars, 1920, 1080)
+        val frontCaptureSize = chooseBestCaptureSize(frontChars, 1920, 1080)
 
         return CameraCapabilities(
             isConcurrentSupported = isConcurrentSupported,

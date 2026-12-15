@@ -203,6 +203,12 @@ class MainActivity : FlutterActivity() {
                 val muted = call.argument<Boolean>("muted") ?: false
                 result.success(controller.setAudioMuted(muted))
             }
+            "focusAt" -> {
+                val x = call.argument<Double>("x")?.toFloat() ?: 0.5f
+                val y = call.argument<Double>("y")?.toFloat() ?: 0.5f
+                controller.focusAt(x, y)
+                result.success(true)
+            }
             "startRecording" -> {
                 val hasAudio = ContextCompat.checkSelfPermission(
                     this,

@@ -7,6 +7,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
 import android.os.Build
@@ -88,10 +89,12 @@ class DualCameraController(
         val outW = if (isPortraitOutput) resOption.shortWidth else resOption.longHeight
         val outH = if (isPortraitOutput) resOption.longHeight else resOption.shortWidth
 
-        val useConcurrent = caps.isConcurrentSupported
-        val activeBack = useConcurrent || (!swapped && allowSingleFallback && caps.backCameraId != null)
-        val activeFront = useConcurrent || (swapped && allowSingleFallback && caps.frontCameraId != null) ||
-            (!useConcurrent && allowSingleFallback && caps.backCameraId == null && caps.frontCameraId != null)
+        // Always attempt dual-camera opening when both front and rear IDs exist,
+        // even if an OEM HAL (e.g. Xiaomi MIUI) omits them from concurrentCameraIds.
+        val attemptDual = caps.backCameraId != null && caps.frontCameraId != null
+        val activeBack = attemptDual || (!swapped && allowSingleFallback && caps.backCameraId != null)
+        val activeFront = attemptDual || (swapped && allowSingleFallback && caps.frontCameraId != null) ||
+            (!attemptDual && allowSingleFallback && caps.backCameraId == null && caps.frontCameraId != null)
 
         val initialLayout = RendererLayoutState(
             layoutMode = layoutMode,
@@ -132,11 +135,12 @@ class DualCameraController(
                 )
             }
             renderer.initialize {
-                openCamerasSequentially(caps, useConcurrent, allowSingleFallback) { err ->
+                openCamerasSequentially(caps, attemptDual, allowSingleFallback) { err ->
                     if (err != null) {
                         mainHandler.post { onStarted(Result.failure(err)) }
                     } else {
                         isStarted = true
+                        val concurrentNow = backSession != null && frontSession != null
                         mainHandler.post {
                             onStarted(
                                 Result.success(
@@ -146,7 +150,7 @@ class DualCameraController(
                                         "outputHeight" to outH,
                                         "fps" to currentFps,
                                         "resolutionId" to currentResolutionId,
-                                        "concurrentActive" to useConcurrent,
+                                        "concurrentActive" to concurrentNow,
                                         "capabilities" to caps.toMap()
                                     )
                                 )
@@ -158,11 +162,12 @@ class DualCameraController(
         } else {
             val entry = textureEntry!!
             glRenderer?.updateLayout { initialLayout }
-            openCamerasSequentially(caps, useConcurrent, allowSingleFallback) { err ->
+            openCamerasSequentially(caps, attemptDual, allowSingleFallback) { err ->
                 if (err != null) {
                     mainHandler.post { onStarted(Result.failure(err)) }
                 } else {
                     isStarted = true
+                    val concurrentNow = backSession != null && frontSession != null
                     mainHandler.post {
                         onStarted(
                             Result.success(
@@ -172,7 +177,7 @@ class DualCameraController(
                                     "outputHeight" to outH,
                                     "fps" to currentFps,
                                     "resolutionId" to currentResolutionId,
-                                    "concurrentActive" to useConcurrent,
+                                    "concurrentActive" to concurrentNow,
                                     "capabilities" to caps.toMap()
                                 )
                             )
@@ -394,12 +399,29 @@ class DualCameraController(
         return try {
             val chars = cameraManager.getCameraCharacteristics(cameraId)
             val fpsRange = CameraCapabilityDetector.chooseBestFpsRange(chars, currentFps)
-            val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+            val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(surface)
                 set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
                 set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange)
+
+                val nrModes = chars.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
+                if (nrModes != null && nrModes.contains(CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)) {
+                    set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+                }
+
+                val edgeModes = chars.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)
+                if (edgeModes != null && edgeModes.contains(CaptureRequest.EDGE_MODE_HIGH_QUALITY)) {
+                    set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+                }
+
+                val stabModes = chars.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
+                if (stabModes != null && stabModes.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
+                    set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+                }
+
                 if (!isFront) {
                     set(
                         CaptureRequest.FLASH_MODE,
@@ -447,8 +469,47 @@ class DualCameraController(
 
         // If running in single-camera fallback and user swapped cameras, reopen target camera
         val caps = capabilities
-        if (caps != null && !caps.isConcurrentSupported && swappedCam != null && isStarted) {
+        val isDualRunning = backSession != null && frontSession != null
+        if (caps != null && !isDualRunning && swappedCam != null && isStarted) {
             openCamerasSequentially(caps, useConcurrent = false, allowSingleFallback = true) {}
+        }
+    }
+
+    fun focusAt(nx: Float, ny: Float) {
+        val caps = capabilities ?: return
+        val targetFront = swapped
+        val cam = (if (targetFront) frontCameraDevice else backCameraDevice) ?: return
+        val ses = (if (targetFront) frontSession else backSession) ?: return
+        val surf = (if (targetFront) frontSurface else backSurface) ?: return
+        val camId = (if (targetFront) caps.frontCameraId else caps.backCameraId) ?: return
+
+        cameraHandler.post {
+            runCatching {
+                val chars = cameraManager.getCameraCharacteristics(camId)
+                val activeArray = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return@post
+                val cx = (nx.coerceIn(0f, 1f) * activeArray.width()).toInt()
+                val cy = (ny.coerceIn(0f, 1f) * activeArray.height()).toInt()
+                val halfBox = (minOf(activeArray.width(), activeArray.height()) * 0.08f).toInt().coerceAtLeast(40)
+                val rect = android.graphics.Rect(
+                    (cx - halfBox).coerceIn(0, activeArray.width() - 1),
+                    (cy - halfBox).coerceIn(0, activeArray.height() - 1),
+                    (cx + halfBox).coerceIn(1, activeArray.width()),
+                    (cy + halfBox).coerceIn(1, activeArray.height())
+                )
+                val meteringRect = MeteringRectangle(rect, MeteringRectangle.METERING_WEIGHT_MAX - 1)
+                val fpsRange = CameraCapabilityDetector.chooseBestFpsRange(chars, currentFps)
+
+                val triggerBuilder = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                    addTarget(surf)
+                    set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                    set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange)
+                    set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
+                    set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRect))
+                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+                    set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                }
+                ses.capture(triggerBuilder.build(), null, cameraHandler)
+            }
         }
     }
 

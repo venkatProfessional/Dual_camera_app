@@ -10,6 +10,12 @@ class RecordingControlsBar extends StatelessWidget {
     required this.layoutMode,
     required this.concurrentActive,
     required this.isMuted,
+    required this.showGrid,
+    required this.hasFlash,
+    required this.isTorchEnabled,
+    required this.isPortraitOutput,
+    required this.resolutionLabel,
+    required this.fps,
     required this.latestVideo,
     required this.onStartRecord,
     required this.onPauseRecord,
@@ -18,6 +24,10 @@ class RecordingControlsBar extends StatelessWidget {
     required this.onLayoutChanged,
     required this.onSwapCameras,
     required this.onToggleMute,
+    required this.onToggleGrid,
+    required this.onToggleTorch,
+    required this.onCycleOrientation,
+    required this.onOpenQualitySheet,
     required this.onOpenGallery,
     this.compact = false,
   });
@@ -26,6 +36,12 @@ class RecordingControlsBar extends StatelessWidget {
   final DualLayoutMode layoutMode;
   final bool concurrentActive;
   final bool isMuted;
+  final bool showGrid;
+  final bool hasFlash;
+  final bool isTorchEnabled;
+  final bool isPortraitOutput;
+  final String resolutionLabel;
+  final int fps;
   final GalleryVideo? latestVideo;
   final VoidCallback onStartRecord;
   final VoidCallback onPauseRecord;
@@ -34,6 +50,10 @@ class RecordingControlsBar extends StatelessWidget {
   final ValueChanged<DualLayoutMode> onLayoutChanged;
   final VoidCallback onSwapCameras;
   final VoidCallback onToggleMute;
+  final VoidCallback onToggleGrid;
+  final VoidCallback onToggleTorch;
+  final VoidCallback onCycleOrientation;
+  final VoidCallback onOpenQualitySheet;
   final VoidCallback onOpenGallery;
   final bool compact;
 
@@ -43,89 +63,91 @@ class RecordingControlsBar extends StatelessWidget {
     final isRecording = recordingPhase == RecordingPhase.recording;
     final isPaused = recordingPhase == RecordingPhase.paused;
     final isSaving = recordingPhase == RecordingPhase.saving;
-    final shutterOuter = compact ? 64.0 : 76.0;
-    final shutterInnerIdle = compact ? 50.0 : 60.0;
-    final shutterInnerStop = compact ? 24.0 : 30.0;
+    final shutterOuter = compact ? 64.0 : 74.0;
+    final shutterInnerIdle = compact ? 50.0 : 58.0;
+    final shutterInnerStop = compact ? 24.0 : 28.0;
 
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 8 : 14),
-      decoration: BoxDecoration(
-        color: AppColors.glassOverlay,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: AppColors.borderSubtle),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Secondary layout & mic bar
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              if (concurrentActive)
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withAlpha(115),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _LayoutChip(
-                        icon: Icons.picture_in_picture_alt_rounded,
-                        label: 'PiP',
-                        selected: layoutMode == DualLayoutMode.pip,
-                        onTap: () => onLayoutChanged(DualLayoutMode.pip),
-                      ),
-                      _LayoutChip(
-                        icon: Icons.splitscreen_rounded,
-                        label: 'Split',
-                        selected: layoutMode == DualLayoutMode.split,
-                        onTap: () => onLayoutChanged(DualLayoutMode.split),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withAlpha(102),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Text(
-                    'Single Cam Mode',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _CircleActionButton(
-                    icon: isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                    active: isMuted,
-                    activeColor: AppColors.amber,
-                    tooltip: isMuted ? 'Unmute mic' : 'Mute mic',
-                    onTap: onToggleMute,
-                  ),
-                  const SizedBox(width: 10),
-                  _CircleActionButton(
-                    icon: Icons.cameraswitch_rounded,
-                    tooltip: 'Swap cameras',
-                    onTap: onSwapCameras,
-                  ),
-                ],
-              ),
-            ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Floating translucent creator pill bar (inspired by pro Dual Vlog UI)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.black.withAlpha(140),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: Colors.white.withAlpha(36)),
           ),
-          SizedBox(height: compact ? 8 : 16),
-          // Primary shutter / pause / gallery row
-          Row(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (hasFlash) ...[
+                  _PillIconBtn(
+                    icon: isTorchEnabled ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                    active: isTorchEnabled,
+                    activeColor: AppColors.amber,
+                    tooltip: 'Flash',
+                    onTap: onToggleTorch,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                _PillIconBtn(
+                  icon: Icons.grid_on_rounded,
+                  active: showGrid,
+                  activeColor: Colors.white,
+                  tooltip: 'Grid',
+                  onTap: onToggleGrid,
+                ),
+                const SizedBox(width: 8),
+                _PillTextBtn(
+                  label: isPortraitOutput ? '9:16' : '16:9',
+                  enabled: isIdle && !isSaving,
+                  onTap: onCycleOrientation,
+                ),
+                const SizedBox(width: 8),
+                _PillTextBtn(
+                  label: '$resolutionLabel\n$fps',
+                  enabled: isIdle && !isSaving,
+                  onTap: onOpenQualitySheet,
+                ),
+                const SizedBox(width: 8),
+                if (concurrentActive) ...[
+                  _PillIconBtn(
+                    icon: Icons.picture_in_picture_alt_rounded,
+                    active: layoutMode == DualLayoutMode.pip,
+                    activeColor: AppColors.amber,
+                    tooltip: 'Picture-in-Picture',
+                    onTap: () => onLayoutChanged(DualLayoutMode.pip),
+                  ),
+                  const SizedBox(width: 6),
+                  _PillIconBtn(
+                    icon: Icons.splitscreen_rounded,
+                    active: layoutMode == DualLayoutMode.split,
+                    activeColor: AppColors.amber,
+                    tooltip: 'Split Screen',
+                    onTap: () => onLayoutChanged(DualLayoutMode.split),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                _PillIconBtn(
+                  icon: isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                  active: !isMuted,
+                  activeColor: AppColors.cyan,
+                  tooltip: isMuted ? 'Unmute Mic' : 'Mute Mic',
+                  onTap: onToggleMute,
+                ),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(height: compact ? 10 : 16),
+
+        // Bottom shutter row: Gallery | Record/Stop (+ Pause/Resume) | Camera Swap
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // Gallery thumbnail
@@ -134,12 +156,12 @@ class RecordingControlsBar extends StatelessWidget {
                 child: GestureDetector(
                   onTap: (isIdle && !isSaving) ? onOpenGallery : null,
                   child: Container(
-                    width: compact ? 44 : 52,
-                    height: compact ? 44 : 52,
+                    width: compact ? 44 : 50,
+                    height: compact ? 44 : 50,
                     decoration: BoxDecoration(
                       color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white24, width: 1.5),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white30, width: 1.5),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: _buildGalleryThumb(),
@@ -147,7 +169,7 @@ class RecordingControlsBar extends StatelessWidget {
                 ),
               ),
 
-              // Center Record / Stop / Pause controls
+              // Center shutter + pause/resume
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -156,7 +178,7 @@ class RecordingControlsBar extends StatelessWidget {
                       isPaused: isPaused,
                       onTap: isPaused ? onResumeRecord : onPauseRecord,
                     ),
-                    const SizedBox(width: 18),
+                    const SizedBox(width: 16),
                   ],
                   GestureDetector(
                     onTap: isSaving
@@ -167,16 +189,17 @@ class RecordingControlsBar extends StatelessWidget {
                       height: shutterOuter,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
+                        color: Colors.white.withAlpha(235),
                         border: Border.all(
                           color: isSaving ? AppColors.textSecondary : Colors.white,
-                          width: 3.5,
+                          width: 3,
                         ),
                       ),
                       alignment: Alignment.center,
                       child: isSaving
                           ? const SizedBox(
-                              width: 28,
-                              height: 28,
+                              width: 26,
+                              height: 26,
                               child: CircularProgressIndicator(
                                 strokeWidth: 3,
                                 color: AppColors.crimson,
@@ -189,13 +212,7 @@ class RecordingControlsBar extends StatelessWidget {
                               height: isIdle ? shutterInnerIdle : shutterInnerStop,
                               decoration: BoxDecoration(
                                 color: AppColors.crimson,
-                                borderRadius: BorderRadius.circular(isIdle ? 30 : 8),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppColors.crimson.withAlpha(115),
-                                    blurRadius: 16,
-                                  ),
-                                ],
+                                borderRadius: BorderRadius.circular(isIdle ? 30 : 7),
                               ),
                             ),
                     ),
@@ -203,25 +220,28 @@ class RecordingControlsBar extends StatelessWidget {
                 ],
               ),
 
-              // Right spacer / status mirror to keep record button centered
-              SizedBox(
-                width: 52,
-                child: isSaving
-                    ? const Text(
-                        'Saving',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
+              // Swap cameras button
+              GestureDetector(
+                onTap: onSwapCameras,
+                child: Container(
+                  width: compact ? 44 : 50,
+                  height: compact ? 44 : 50,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withAlpha(135),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: const Icon(
+                    Icons.cameraswitch_rounded,
+                    size: 22,
+                    color: Colors.white,
+                  ),
+                ),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -233,11 +253,11 @@ class RecordingControlsBar extends StatelessWidget {
         children: [
           Image.file(File(thumb), fit: BoxFit.cover),
           Container(
-            alignment: Alignment.bottomRight,
-            padding: const EdgeInsets.all(4),
+            alignment: Alignment.center,
+            color: Colors.black.withAlpha(55),
             child: const Icon(
-              Icons.play_circle_filled_rounded,
-              size: 16,
+              Icons.play_arrow_rounded,
+              size: 20,
               color: Colors.white,
             ),
           ),
@@ -247,76 +267,25 @@ class RecordingControlsBar extends StatelessWidget {
     return const Icon(
       Icons.video_library_rounded,
       color: AppColors.textSecondary,
-      size: 24,
+      size: 22,
     );
   }
 }
 
-class _LayoutChip extends StatelessWidget {
-  const _LayoutChip({
+class _PillIconBtn extends StatelessWidget {
+  const _PillIconBtn({
     required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.cyan.withAlpha(51) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? AppColors.cyan.withAlpha(153) : Colors.transparent,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 15,
-              color: selected ? AppColors.cyan : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: selected ? AppColors.cyan : AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CircleActionButton extends StatelessWidget {
-  const _CircleActionButton({
-    required this.icon,
+    required this.active,
+    required this.activeColor,
     required this.tooltip,
     required this.onTap,
-    this.active = false,
-    this.activeColor = AppColors.cyan,
   });
 
   final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
   final bool active;
   final Color activeColor;
+  final String tooltip;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -325,21 +294,58 @@ class _CircleActionButton extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          width: 40,
-          height: 40,
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
-            color: active
-                ? activeColor.withAlpha(56)
-                : Colors.black.withAlpha(115),
+            color: active ? activeColor.withAlpha(48) : Colors.transparent,
             shape: BoxShape.circle,
             border: Border.all(
-              color: active ? activeColor.withAlpha(179) : AppColors.borderSubtle,
+              color: active ? activeColor.withAlpha(180) : Colors.transparent,
             ),
           ),
           child: Icon(
             icon,
-            size: 20,
-            color: active ? activeColor : AppColors.textPrimary,
+            size: 18,
+            color: active ? activeColor : Colors.white70,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PillTextBtn extends StatelessWidget {
+  const _PillTextBtn({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.45,
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withAlpha(20),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 10.5,
+              height: 1.1,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
           ),
         ),
       ),

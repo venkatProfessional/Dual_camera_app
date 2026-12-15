@@ -22,6 +22,8 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
   int _lastHandledToastToken = 0;
   GalleryVideo? _recentlySavedVideo;
   Timer? _toastTimer;
+  Offset? _focusPointNorm;
+  Timer? _focusTimer;
 
   @override
   void initState() {
@@ -34,6 +36,7 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _focusTimer?.cancel();
     widget.state.removeListener(_onStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -72,6 +75,18 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     }
   }
 
+  void _handleTapFocus(TapUpDetails details, double width, double height) {
+    if (width <= 0 || height <= 0) return;
+    final nx = (details.localPosition.dx / width).clamp(0.0, 1.0).toDouble();
+    final ny = (details.localPosition.dy / height).clamp(0.0, 1.0).toDouble();
+    setState(() => _focusPointNorm = Offset(nx, ny));
+    _focusTimer?.cancel();
+    _focusTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _focusPointNorm = null);
+    });
+    unawaited(widget.state.focusAt(nx, ny));
+  }
+
   Future<void> _openGallery() async {
     await widget.state.refreshGallery();
     if (!mounted) return;
@@ -107,26 +122,7 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
         final s = widget.state;
 
         if (s.isInitializing) {
-          return const Scaffold(
-            backgroundColor: AppColors.obsidian,
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: AppColors.cyan),
-                  SizedBox(height: 16),
-                  Text(
-                    'Initializing Dual Camera Hardware...',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+          return const _CreatorSplashScreen();
         }
 
         if (!s.permissions.camera) {
@@ -168,13 +164,13 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                             onToggleTorch: () => unawaited(s.toggleTorch()),
                           ),
                           if (s.capabilities != null &&
-                              !s.capabilities!.isConcurrentSupported &&
+                              !s.concurrentActive &&
                               !s.unsupportedBannerDismissed)
                             Padding(
                               padding: const EdgeInsets.only(top: 10),
                               child: _UnsupportedDualBanner(
                                 reason: s.capabilities!.unsupportedReason ??
-                                    'Concurrent front & rear streaming is not supported on this hardware.',
+                                    'Simultaneous front & rear streaming was rejected by this device HAL.',
                                 onDismiss: s.dismissUnsupportedBanner,
                               ),
                             ),
@@ -209,6 +205,14 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                           layoutMode: s.layoutMode,
                           concurrentActive: s.concurrentActive,
                           isMuted: s.isMuted,
+                          showGrid: s.showGrid,
+                          hasFlash: s.capabilities?.hasBackFlash ?? false,
+                          isTorchEnabled: s.isTorchEnabled,
+                          isPortraitOutput: s.isPortraitOutput,
+                          resolutionLabel: s.activeResolution.id == '2160p'
+                              ? 'UHD'
+                              : (s.activeResolution.id == '1080p' ? 'FHD' : 'HD'),
+                          fps: s.selectedFps,
                           latestVideo: s.latestVideo,
                           onStartRecord: () => unawaited(s.startRecording()),
                           onPauseRecord: () => unawaited(s.pauseRecording()),
@@ -217,6 +221,10 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                           onLayoutChanged: (mode) => unawaited(s.setLayoutMode(mode)),
                           onSwapCameras: () => unawaited(s.swapCameras()),
                           onToggleMute: () => unawaited(s.toggleMute()),
+                          onToggleGrid: s.toggleGrid,
+                          onToggleTorch: () => unawaited(s.toggleTorch()),
+                          onCycleOrientation: () => unawaited(s.cycleOrientationMode()),
+                          onOpenQualitySheet: _openQualitySheet,
                           onOpenGallery: _openGallery,
                         ),
                       ),
@@ -250,18 +258,34 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
         child: LayoutBuilder(
           builder: (context, constraints) {
             final pipIsFront = !s.swapped;
+            final w = constraints.maxWidth;
+            final h = constraints.maxHeight;
             return Stack(
               fit: StackFit.expand,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Texture(textureId: texId),
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTapUp: (d) => _handleTapFocus(d, w, h),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Texture(textureId: texId),
+                  ),
                 ),
+                if (s.showGrid)
+                  const IgnorePointer(
+                    child: CustomPaint(painter: _RuleOfThirdsPainter()),
+                  ),
+                if (_focusPointNorm != null)
+                  Positioned(
+                    left: _focusPointNorm!.dx * w - 28,
+                    top: _focusPointNorm!.dy * h - 28,
+                    child: const IgnorePointer(child: _FocusReticle()),
+                  ),
                 if (s.layoutMode == DualLayoutMode.pip && s.concurrentActive)
                   PipGestureOverlay(
                     pipRect: s.pipRect,
-                    canvasWidth: constraints.maxWidth,
-                    canvasHeight: constraints.maxHeight,
+                    canvasWidth: w,
+                    canvasHeight: h,
                     pipLabel: pipIsFront ? 'FRONT' : 'REAR',
                     isRecording: s.isRecordingOrPaused,
                     onPipChanged: s.updatePipRectLive,
@@ -271,6 +295,161 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _CreatorSplashScreen extends StatelessWidget {
+  const _CreatorSplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.obsidian,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0, -0.45),
+                radius: 0.9,
+                colors: [
+                  Color(0xFF1F3B4D),
+                  Color(0xFF1B1626),
+                  AppColors.obsidian,
+                ],
+              ),
+            ),
+          ),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 96,
+                height: 150,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.white24, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black54,
+                      blurRadius: 24,
+                      offset: Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFF28587B), Color(0xFF13222E)],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 6,
+                      top: 8,
+                      child: Container(
+                        width: 34,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceElevated,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white70, width: 1.5),
+                        ),
+                        child: const Icon(Icons.person_rounded, size: 22, color: AppColors.cyan),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: AppColors.crimson,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'Dual Vlog Camera: Front & Back',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: AppColors.cyan,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RuleOfThirdsPainter extends CustomPainter {
+  const _RuleOfThirdsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withAlpha(64)
+      ..strokeWidth = 0.7;
+
+    for (var i = 1; i <= 2; i++) {
+      final dx = size.width * (i / 3.0);
+      final dy = size.height * (i / 3.0);
+      canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), paint);
+      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _FocusReticle extends StatelessWidget {
+  const _FocusReticle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.amber, width: 1.8),
+      ),
+      alignment: Alignment.center,
+      child: Container(
+        width: 18,
+        height: 1.5,
+        color: AppColors.amber,
       ),
     );
   }

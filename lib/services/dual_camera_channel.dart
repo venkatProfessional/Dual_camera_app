@@ -127,6 +127,10 @@ class DualCameraChannel {
     return result ?? false;
   }
 
+  Future<void> focusAt(double x, double y) async {
+    await _method.invokeMethod<void>('focusAt', {'x': x, 'y': y});
+  }
+
   Future<void> startRecording() async {
     await _method.invokeMethod<void>('startRecording');
   }
