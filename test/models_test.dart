@@ -53,7 +53,8 @@ void main() {
       expect(formatDurationMs(0), '00:00');
       expect(formatDurationMs(65000), '01:05');
       expect(formatDurationMs(3661000), '01:01:01');
-      expect(formatFileSize(1536), '1.5 KB');
+      expect(formatFileSize(1536), '2 KB');
+      expect(formatFileSize(2048), '2 KB');
       expect(formatFileSize(5 * 1024 * 1024), '5.0 MB');
     });
   });

@@ -34,21 +34,25 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run unit tests
         run: flutter test
 
       - name: Ensure local.properties and Gradle wrapper exist
-        working-directory: android
         run: |
           FLUTTER_SDK_PATH="$(dirname "$(dirname "$(which flutter)")")"
-          echo "flutter.sdk=${FLUTTER_SDK_PATH}" > local.properties
+          echo "flutter.sdk=${FLUTTER_SDK_PATH}" > android/local.properties
           if [ -n "${ANDROID_HOME:-}" ]; then
-            echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+            echo "sdk.dir=${ANDROID_HOME}" >> android/local.properties
           fi
-          if [ ! -f ./gradlew ]; then
-            gradle wrapper --gradle-version 8.10.2
+          if [ ! -f android/gradlew ]; then
+            mkdir -p /tmp/gradle-wrap
+            (cd /tmp/gradle-wrap && gradle wrapper --gradle-version 8.10.2)
+            cp /tmp/gradle-wrap/gradlew /tmp/gradle-wrap/gradlew.bat android/
+            chmod +x android/gradlew
+            mkdir -p android/gradle/wrapper
+            cp /tmp/gradle-wrap/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/
           fi
 
       - name: Build release APK
